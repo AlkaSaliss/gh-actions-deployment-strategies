@@ -1,15 +1,33 @@
 name: Multi-environment deployment
 
 on:
-  workflow_dispatch:
+  # Run when code is pushed to main.
   push:
     branches:
       - main
 
+  # Run for pull requests targeting main.
+  pull_request:
+    branches:
+      - main
+
+  # Allow the complete workflow to be started manually.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Prevent concurrent deployments from this workflow.
+# A new run does not cancel a deployment already in progress.
+concurrency:
+  group: multi-environment-deployment-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   # ==========================================================
-  # General validation
+  # General validation — automatic
   # ==========================================================
+
   validate-general:
     name: Validate general
     runs-on: ubuntu-latest
@@ -25,15 +43,22 @@ jobs:
           echo "General validation completed successfully."
 
   # ==========================================================
-  # Sandbox: validate -> plan -> apply
+  # SBX — automatic
+  #
+  # validate-sbx -> plan-sbx -> apply-sbx
   # ==========================================================
+
   validate-sbx:
     name: Validate SBX
-    needs: validate-general
+    needs:
+      - validate-general
     runs-on: ubuntu-latest
 
     steps:
-      - name: Validate sandbox
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate SBX
         run: |
           echo "Running validation in SBX..."
           sleep 2
@@ -41,11 +66,15 @@ jobs:
 
   plan-sbx:
     name: Plan SBX
-    needs: validate-sbx
+    needs:
+      - validate-sbx
     runs-on: ubuntu-latest
 
     steps:
-      - name: Plan sandbox
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Plan SBX
         run: |
           echo "Running plan in SBX..."
           sleep 2
@@ -53,33 +82,41 @@ jobs:
 
   apply-sbx:
     name: Apply SBX
-    needs: plan-sbx
+    needs:
+      - plan-sbx
     runs-on: ubuntu-latest
 
-    # Optional GitHub environment.
-    # Configure "sbx" under repository Settings -> Environments.
-    environment: sbx
+    environment:
+      name: sbx
 
     steps:
-      - name: Apply sandbox
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Apply SBX
         run: |
           echo "Running apply in SBX..."
           sleep 2
           echo "SBX apply completed successfully."
 
   # ==========================================================
-  # Staging: validate -> plan -> apply
+  # STG
   #
-  # Starts only after SBX apply succeeds.
-  # Does not depend on the PROD pipeline.
+  # Validation and plan are automatic.
+  # Apply waits for manual environment approval.
   # ==========================================================
+
   validate-stg:
     name: Validate STG
-    needs: apply-sbx
+    needs:
+      - apply-sbx
     runs-on: ubuntu-latest
 
     steps:
-      - name: Validate staging
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate STG
         run: |
           echo "Running validation in STG..."
           sleep 2
@@ -87,11 +124,15 @@ jobs:
 
   plan-stg:
     name: Plan STG
-    needs: validate-stg
+    needs:
+      - validate-stg
     runs-on: ubuntu-latest
 
     steps:
-      - name: Plan staging
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Plan STG
         run: |
           echo "Running plan in STG..."
           sleep 2
@@ -99,32 +140,45 @@ jobs:
 
   apply-stg:
     name: Apply STG
-    needs: plan-stg
+    needs:
+      - plan-stg
     runs-on: ubuntu-latest
 
-    # Configure "stg" under repository Settings -> Environments.
-    environment: stg
+    # Required reviewers configured on this environment
+    # provide the manual approval gate.
+    environment:
+      name: stg
 
     steps:
-      - name: Apply staging
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Apply STG
         run: |
           echo "Running apply in STG..."
           sleep 2
           echo "STG apply completed successfully."
 
   # ==========================================================
-  # Production: validate -> plan -> apply
+  # PROD
   #
-  # Starts only after SBX apply succeeds.
-  # Does not depend on the STG pipeline.
+  # Validation and plan are automatic.
+  # Apply waits for manual environment approval.
+  #
+  # This chain depends on SBX, not STG.
   # ==========================================================
+
   validate-prod:
     name: Validate PROD
-    needs: apply-sbx
+    needs:
+      - apply-sbx
     runs-on: ubuntu-latest
 
     steps:
-      - name: Validate production
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate PROD
         run: |
           echo "Running validation in PROD..."
           sleep 2
@@ -132,11 +186,15 @@ jobs:
 
   plan-prod:
     name: Plan PROD
-    needs: validate-prod
+    needs:
+      - validate-prod
     runs-on: ubuntu-latest
 
     steps:
-      - name: Plan production
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Plan PROD
         run: |
           echo "Running plan in PROD..."
           sleep 2
@@ -144,15 +202,20 @@ jobs:
 
   apply-prod:
     name: Apply PROD
-    needs: plan-prod
+    needs:
+      - plan-prod
     runs-on: ubuntu-latest
 
-    # Configure "prod" under repository Settings -> Environments.
-    # You can add required reviewers for manual approval.
-    environment: prod
+    # Required reviewers configured on this environment
+    # provide the manual approval gate.
+    environment:
+      name: prod
 
     steps:
-      - name: Apply production
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Apply PROD
         run: |
           echo "Running apply in PROD..."
           sleep 2
